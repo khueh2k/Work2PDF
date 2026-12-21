@@ -16,11 +16,11 @@ def run_gui(initial_input: str | None = None, initial_output: str | None = None)
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
     except ImportError:
-        print("Không có tkinter. Hãy dùng dòng lệnh: python -m folder2pdf <thư_mục>", file=sys.stderr)
+        print("Không có tkinter. Hãy dùng dòng lệnh: python -m work2pdf <thư_mục>", file=sys.stderr)
         return 2
 
     root = tk.Tk()
-    root.title("Folder2PDF - Xuất thư mục sang PDF")
+    root.title("Work2PDF - Xuất thư mục sang PDF")
     root.geometry("820x620")
     root.minsize(680, 520)
 

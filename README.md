@@ -1,4 +1,4 @@
-# Folder2PDF
+# Work2PDF
 
 Xuất **cả một thư mục** chứa Word, Excel, PowerPoint, draw.io… sang PDF. Cấu trúc thư mục con được giữ nguyên, và có thể gộp tất cả thành một file PDF có bookmark.
 
@@ -30,7 +30,7 @@ python run.py --check
 
 ## 2. Dùng giao diện
 
-- **Windows**: nhấp đúp `Folder2PDF.bat`
+- **Windows**: nhấp đúp `Work2PDF.bat`
 - **macOS / Linux**: `python3 run.py`
 
 Chọn thư mục nguồn, rồi bấm **Bắt đầu chuyển đổi**. PDF mặc định được lưu vào `<thư_mục>_pdf` nằm cạnh thư mục nguồn.
@@ -80,7 +80,7 @@ Với `--engine auto`, chương trình dùng LibreOffice nếu có, và chỉ d�
 
 ## 5. Đóng gói thành file .exe
 
-Nhấp đúp `build_exe.bat`, sẽ tạo ra `dist\Folder2PDF.exe`. Máy dùng file exe không cần cài Python, nhưng vẫn cần LibreOffice hoặc Office, và draw.io Desktop.
+Nhấp đúp `build_exe.bat`, sẽ tạo ra `dist\Work2PDF.exe`. Máy dùng file exe không cần cài Python, nhưng vẫn cần LibreOffice hoặc Office, và draw.io Desktop.
 
 ## Ghi chú
 

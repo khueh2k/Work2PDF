@@ -214,7 +214,7 @@ class LibreOfficeEngine:
 
     def _profile(self) -> str:
         if not hasattr(self._local, "profile"):
-            d = tempfile.mkdtemp(prefix="folder2pdf_lo_")
+            d = tempfile.mkdtemp(prefix="work2pdf_lo_")
             self._local.profile = d
             with self._lock:
                 self._profiles.append(d)
@@ -222,7 +222,7 @@ class LibreOfficeEngine:
 
     def convert(self, src: Path, dst: Path) -> None:
         profile_url = Path(self._profile()).as_uri()
-        with tempfile.TemporaryDirectory(prefix="folder2pdf_out_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="work2pdf_out_") as tmp:
             ext = src.suffix.lower()
             filt = "pdf"
             if ext in EXCEL_EXT:

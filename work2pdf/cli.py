@@ -12,7 +12,7 @@ from .core import Converter, Options, find_drawio, find_soffice, msoffice_availa
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="folder2pdf",
+        prog="work2pdf",
         description="Xuất toàn bộ file Word, Excel, PowerPoint, draw.io... trong một thư mục sang PDF.")
     p.add_argument("input", nargs="?", help="Thư mục nguồn")
     p.add_argument("-o", "--output", help="Thư mục đích (mặc định: <nguồn>_pdf)")
