@@ -1,4 +1,4 @@
-"""Điểm khởi chạy (dùng cho PyInstaller hoặc chạy trực tiếp: python run.py)."""
+"""Entry point (for PyInstaller, or run directly: python run.py)."""
 import sys
 
 from work2pdf.cli import main

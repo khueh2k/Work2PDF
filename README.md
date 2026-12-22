@@ -33,7 +33,7 @@ python run.py --check
 - **Windows**: double-click `Work2PDF.bat`
 - **macOS / Linux**: `python3 run.py`
 
-Choose the source folder, then click **Bắt đầu chuyển đổi** (Start conversion). By default, PDFs are saved to `<folder>_pdf` next to the source folder.
+Choose the source folder, then click **Start conversion**. By default, PDFs are saved to `<folder>_pdf` next to the source folder.
 
 ## 3. Using the command line
 
@@ -88,4 +88,3 @@ Double-click `build_exe.bat` to create `dist\Work2PDF.exe`. Computers running th
 - Office lock files (`~$...`, `.~lock...`) and the `.git`, `node_modules` and `__pycache__` folders are skipped.
 - For Excel, the print area and page setup saved in the file are used. If a table is split across pages, set *Fit to page width* in Excel before converting.
 - On Linux without a display, draw.io is run through `xvfb-run` if it is installed.
-- The GUI and the program messages are currently in Vietnamese.

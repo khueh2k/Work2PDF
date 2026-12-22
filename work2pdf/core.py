@@ -1,12 +1,12 @@
-"""Lõi chuyển đổi: quét thư mục và xuất từng file sang PDF.
+"""Conversion core: scan a folder and export each file to PDF.
 
 Engine:
   - Word / Excel / PowerPoint / OpenDocument / RTF / TXT / CSV
-        -> LibreOffice (mặc định, chạy mọi hệ điều hành)
-        -> Microsoft Office qua COM (tuỳ chọn, chỉ Windows, cần pywin32)
+        -> LibreOffice (default, works on every OS)
+        -> Microsoft Office via COM (optional, Windows only, needs pywin32)
   - draw.io (.drawio, .dio, .drawio.xml) -> draw.io Desktop CLI
-  - Ảnh (png, jpg, bmp, gif, tiff, webp) -> Pillow
-  - PDF -> sao chép nguyên bản
+  - Images (png, jpg, bmp, gif, tiff, webp) -> Pillow
+  - PDF -> copied as is
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ SYSTEM = platform.system()
 
 
 # --------------------------------------------------------------------------
-# Tìm chương trình ngoài
+# Locate external programs
 # --------------------------------------------------------------------------
 def _first_existing(cands: Iterable[str | None]) -> str | None:
     for c in cands:
@@ -85,7 +85,7 @@ def msoffice_available() -> bool:
 
 
 # --------------------------------------------------------------------------
-# Kiểu dữ liệu
+# Data types
 # --------------------------------------------------------------------------
 @dataclass
 class Job:
@@ -112,13 +112,13 @@ class Options:
     include_drawio: bool = True
     include_images: bool = False
     copy_pdfs: bool = False
-    skip_existing: bool = True          # bỏ qua nếu PDF mới hơn file gốc
+    skip_existing: bool = True          # skip if the PDF is newer than the source
     workers: int = 2
     engine: str = "auto"                # auto | libreoffice | msoffice
     soffice_path: str | None = None
     drawio_path: str | None = None
     drawio_crop: bool = False
-    merge_to: Path | None = None        # gộp tất cả vào một PDF
+    merge_to: Path | None = None        # merge everything into one PDF
     timeout: int = 300
     exclude_dirs: set[str] = field(default_factory=lambda: {".git", "__pycache__", "node_modules"})
 
@@ -131,7 +131,7 @@ def is_drawio(p: Path) -> bool:
 
 def classify(p: Path, opt: Options) -> str | None:
     name = p.name
-    if name.startswith("~$") or name.startswith(".~lock"):   # file khoá tạm của Office
+    if name.startswith("~$") or name.startswith(".~lock"):   # Office temporary lock files
         return None
     if is_drawio(p):
         return "drawio" if opt.include_drawio else None
@@ -146,7 +146,7 @@ def classify(p: Path, opt: Options) -> str | None:
 
 
 def scan(opt: Options) -> list[Job]:
-    """Quét thư mục, trả về danh sách việc cần làm (giữ nguyên cấu trúc thư mục)."""
+    """Scan the folder and return the jobs to run (keeping the folder structure)."""
     inp, out = opt.input_dir.resolve(), opt.output_dir.resolve()
     files: list[tuple[Path, str]] = []
     if opt.recursive:
@@ -166,7 +166,7 @@ def scan(opt: Options) -> list[Job]:
                 if k:
                     files.append((p, k))
 
-    # Tên đích: <tên>.pdf; nếu trùng (vd. bao_cao.docx & bao_cao.xlsx) thì thêm đuôi gốc.
+    # Output name: <name>.pdf; on a clash (e.g. report.docx & report.xlsx) append the source extension.
     def stem_of(p: Path) -> str:
         n = p.name
         for multi in (".drawio.xml", ".drawio.svg", ".drawio.png"):
@@ -192,7 +192,7 @@ def scan(opt: Options) -> list[Job]:
 
 
 # --------------------------------------------------------------------------
-# Các engine chuyển đổi
+# Conversion engines
 # --------------------------------------------------------------------------
 def _run(cmd: list[str], timeout: int, env: dict | None = None) -> subprocess.CompletedProcess:
     kw = {}
@@ -203,7 +203,7 @@ def _run(cmd: list[str], timeout: int, env: dict | None = None) -> subprocess.Co
 
 
 class LibreOfficeEngine:
-    """Mỗi luồng dùng một profile riêng để chạy song song được."""
+    """Each thread uses its own profile so conversions can run in parallel."""
 
     def __init__(self, soffice: str, timeout: int):
         self.soffice = soffice
@@ -226,7 +226,7 @@ class LibreOfficeEngine:
             ext = src.suffix.lower()
             filt = "pdf"
             if ext in EXCEL_EXT:
-                # Xuất toàn bộ sheet, mỗi sheet theo vùng in / trang của nó.
+                # Export every sheet, each using its own print area / page setup.
                 filt = 'pdf:calc_pdf_Export'
             elif ext in PPT_EXT:
                 filt = 'pdf:impress_pdf_Export'
@@ -238,7 +238,7 @@ class LibreOfficeEngine:
             r = _run(cmd, self.timeout)
             produced = list(Path(tmp).glob("*.pdf"))
             if not produced:
-                raise RuntimeError(f"LibreOffice không tạo được PDF. {r.stderr.strip() or r.stdout.strip()}")
+                raise RuntimeError(f"LibreOffice did not produce a PDF. {r.stderr.strip() or r.stdout.strip()}")
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(produced[0]), dst)
 
@@ -248,10 +248,10 @@ class LibreOfficeEngine:
 
 
 class MSOfficeEngine:
-    """Dùng Word/Excel/PowerPoint thật trên Windows (độ chính xác cao nhất)."""
+    """Use the real Word/Excel/PowerPoint on Windows (most faithful output)."""
 
     def __init__(self):
-        import pythoncom  # noqa: F401  (kiểm tra có pywin32)
+        import pythoncom  # noqa: F401  (check that pywin32 is installed)
 
     def convert(self, src: Path, dst: Path) -> None:
         import pythoncom
@@ -273,7 +273,7 @@ class MSOfficeEngine:
                 app = wc.DispatchEx("Excel.Application"); app.Visible = False; app.DisplayAlerts = False
                 try:
                     wb = app.Workbooks.Open(s, ReadOnly=True, UpdateLinks=0)
-                    wb.ExportAsFixedFormat(0, d)  # xlTypePDF, toàn bộ workbook
+                    wb.ExportAsFixedFormat(0, d)  # xlTypePDF, whole workbook
                     wb.Close(False)
                 finally:
                     app.Quit()
@@ -286,7 +286,7 @@ class MSOfficeEngine:
                 finally:
                     app.Quit()
             else:
-                raise RuntimeError("MS Office không hỗ trợ định dạng này")
+                raise RuntimeError("MS Office does not support this format")
         finally:
             pythoncom.CoUninitialize()
 
@@ -312,7 +312,7 @@ class DrawioEngine:
             cmd = ["xvfb-run", "-a"] + cmd
         r = _run(cmd, self.timeout)
         if not dst.exists() or dst.stat().st_size == 0:
-            raise RuntimeError(f"draw.io không tạo được PDF. {(r.stderr or r.stdout).strip()[-500:]}")
+            raise RuntimeError(f"draw.io did not produce a PDF. {(r.stderr or r.stdout).strip()[-500:]}")
 
 
 def convert_image(src: Path, dst: Path) -> None:
@@ -331,7 +331,7 @@ def convert_image(src: Path, dst: Path) -> None:
 
 
 # --------------------------------------------------------------------------
-# Điều phối
+# Orchestration
 # --------------------------------------------------------------------------
 class Converter:
     def __init__(self, opt: Options,
@@ -346,43 +346,43 @@ class Converter:
         self._cancel.set()
 
     def check_tools(self, jobs: list[Job]) -> dict[str, str]:
-        """Trả về {kind: lỗi} cho những loại file thiếu chương trình."""
+        """Return {kind: error} for file types whose program is missing."""
         missing = {}
         kinds = {j.kind for j in jobs}
         if "office" in kinds:
             eng = self.opt.engine
             if eng == "msoffice" and not msoffice_available():
-                missing["office"] = "Không dùng được MS Office (cần Windows + Office + 'pip install pywin32')."
+                missing["office"] = "MS Office is not available (needs Windows + Office + 'pip install pywin32')."
             elif eng != "msoffice" and not (find_soffice(self.opt.soffice_path)
                                              or (eng == "auto" and msoffice_available())):
-                missing["office"] = ("Không tìm thấy LibreOffice. Cài tại https://www.libreoffice.org/download "
-                                     "hoặc chỉ đường dẫn soffice.")
+                missing["office"] = ("LibreOffice not found. Install it from https://www.libreoffice.org/download "
+                                     "or set the soffice path.")
         if "drawio" in kinds and not find_drawio(self.opt.drawio_path):
-            missing["drawio"] = ("Không tìm thấy draw.io Desktop. Cài tại "
-                                 "https://github.com/jgraph/drawio-desktop/releases hoặc chỉ đường dẫn.")
+            missing["drawio"] = ("draw.io Desktop not found. Install it from "
+                                 "https://github.com/jgraph/drawio-desktop/releases or set its path.")
         if "image" in kinds:
             try:
                 import PIL  # noqa: F401
             except ImportError:
-                missing["image"] = "Thiếu thư viện Pillow: pip install pillow"
+                missing["image"] = "Pillow is missing: pip install pillow"
         return missing
 
     def run(self) -> list[Result]:
         opt = self.opt
         if not opt.input_dir.is_dir():
-            raise FileNotFoundError(f"Thư mục nguồn không tồn tại: {opt.input_dir}")
+            raise FileNotFoundError(f"Source folder does not exist: {opt.input_dir}")
         opt.output_dir.mkdir(parents=True, exist_ok=True)
 
         jobs = scan(opt)
-        self.log(f"Tìm thấy {len(jobs)} file cần xử lý.")
+        self.log(f"Found {len(jobs)} file(s) to process.")
         if not jobs:
             return []
 
         missing = self.check_tools(jobs)
         for k, msg in missing.items():
-            self.log(f"[CẢNH BÁO] {msg}")
+            self.log(f"[WARNING] {msg}")
 
-        # Chọn engine Office
+        # Choose the Office engine
         office = None
         office_workers = opt.workers
         if "office" not in missing and any(j.kind == "office" for j in jobs):
@@ -390,24 +390,24 @@ class Converter:
                                                    and msoffice_available())
             if want_ms:
                 office = MSOfficeEngine()
-                office_workers = 1          # COM của Office không ổn định khi chạy song song
-                self.log("Engine Office: Microsoft Office")
+                office_workers = 1          # Office COM is unstable when run in parallel
+                self.log("Office engine: Microsoft Office")
             else:
                 office = LibreOfficeEngine(find_soffice(opt.soffice_path), opt.timeout)
-                self.log(f"Engine Office: LibreOffice ({office.soffice})")
+                self.log(f"Office engine: LibreOffice ({office.soffice})")
         drawio = None
         if "drawio" not in missing and any(j.kind == "drawio" for j in jobs):
             drawio = DrawioEngine(find_drawio(opt.drawio_path), opt.timeout, opt.drawio_crop)
-            self.log(f"Engine draw.io: {drawio.drawio}")
+            self.log(f"draw.io engine: {drawio.drawio}")
 
         def work(job: Job) -> Result:
             t0 = time.time()
             if self._cancel.is_set():
-                return Result(job, False, skipped=True, message="Đã huỷ")
+                return Result(job, False, skipped=True, message="Cancelled")
             if job.kind in missing:
                 return Result(job, False, message=missing[job.kind])
             if opt.skip_existing and job.dst.exists() and job.dst.stat().st_mtime >= job.src.stat().st_mtime:
-                return Result(job, True, skipped=True, message="Đã có PDF mới hơn, bỏ qua")
+                return Result(job, True, skipped=True, message="A newer PDF already exists, skipped")
             try:
                 if job.kind == "office":
                     office.convert(job.src, job.dst)
@@ -420,12 +420,12 @@ class Converter:
                     shutil.copy2(job.src, job.dst)
                 return Result(job, True, seconds=time.time() - t0)
             except subprocess.TimeoutExpired:
-                return Result(job, False, message=f"Quá thời gian ({opt.timeout}s)", seconds=time.time() - t0)
+                return Result(job, False, message=f"Timed out ({opt.timeout}s)", seconds=time.time() - t0)
             except Exception as e:  # noqa: BLE001
                 return Result(job, False, message=str(e), seconds=time.time() - t0)
 
         results: list[Result] = []
-        # MS Office chạy tuần tự; còn lại chạy song song.
+        # MS Office runs sequentially; everything else in parallel.
         seq = [j for j in jobs if j.kind == "office" and isinstance(office, MSOfficeEngine)]
         par = [j for j in jobs if j not in seq]
         done = 0
@@ -437,7 +437,7 @@ class Converter:
             results.append(r)
             rel = r.job.src.relative_to(opt.input_dir.resolve()) if r.job.src.is_relative_to(
                 opt.input_dir.resolve()) else r.job.src
-            tag = "BỎ QUA" if r.skipped else ("OK" if r.ok else "LỖI")
+            tag = "SKIPPED" if r.skipped else ("OK" if r.ok else "ERROR")
             extra = f" - {r.message}" if r.message and not r.ok or r.skipped else ""
             self.log(f"[{done}/{total}] {tag}: {rel}{extra}" + (f" ({r.seconds:.1f}s)" if r.ok and not r.skipped else ""))
             if self.progress:
@@ -454,7 +454,7 @@ class Converter:
             if isinstance(office, LibreOfficeEngine):
                 office.close()
 
-        # Sắp xếp kết quả theo thứ tự quét để gộp đúng thứ tự
+        # Sort results in scan order so the merge keeps that order
         order = {id(j): i for i, j in enumerate(jobs)}
         results.sort(key=lambda r: order[id(r.job)])
 
@@ -464,9 +464,9 @@ class Converter:
         ok = sum(1 for r in results if r.ok and not r.skipped)
         sk = sum(1 for r in results if r.skipped)
         err = sum(1 for r in results if not r.ok and not r.skipped)
-        self.log(f"Hoàn tất: {ok} thành công, {sk} bỏ qua, {err} lỗi. Thư mục PDF: {opt.output_dir}")
+        self.log(f"Done: {ok} converted, {sk} skipped, {err} failed. PDF folder: {opt.output_dir}")
         if err:
-            self.log("Danh sách lỗi:")
+            self.log("Failures:")
             for r in results:
                 if not r.ok and not r.skipped:
                     self.log(f"  - {r.job.src}: {r.message}")
@@ -476,7 +476,7 @@ class Converter:
         try:
             from pypdf import PdfReader, PdfWriter
         except ImportError:
-            self.log("[CẢNH BÁO] Thiếu pypdf, không gộp được: pip install pypdf")
+            self.log("[WARNING] pypdf is missing, cannot merge: pip install pypdf")
             return
         target.parent.mkdir(parents=True, exist_ok=True)
         w = PdfWriter()
@@ -490,9 +490,9 @@ class Converter:
                 for page in r.pages:
                     w.add_page(page)
                 label = str(p.resolve().relative_to(base)) if p.resolve().is_relative_to(base) else p.name
-                w.add_outline_item(label, start)   # bookmark cho từng file
+                w.add_outline_item(label, start)   # one bookmark per file
             except Exception as e:  # noqa: BLE001
-                self.log(f"[CẢNH BÁO] Không gộp được {p}: {e}")
+                self.log(f"[WARNING] Could not merge {p}: {e}")
         with open(target, "wb") as f:
             w.write(f)
-        self.log(f"Đã gộp {len(pdfs)} PDF vào: {target}")
+        self.log(f"Merged {len(pdfs)} PDF(s) into: {target}")

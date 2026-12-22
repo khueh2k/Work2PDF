@@ -1,4 +1,4 @@
-"""Giao diện dòng lệnh."""
+"""Command-line interface."""
 from __future__ import annotations
 
 import argparse
@@ -13,26 +13,26 @@ from .core import Converter, Options, find_drawio, find_soffice, msoffice_availa
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="work2pdf",
-        description="Xuất toàn bộ file Word, Excel, PowerPoint, draw.io... trong một thư mục sang PDF.")
-    p.add_argument("input", nargs="?", help="Thư mục nguồn")
-    p.add_argument("-o", "--output", help="Thư mục đích (mặc định: <nguồn>_pdf)")
-    p.add_argument("--gui", action="store_true", help="Mở giao diện đồ hoạ")
-    p.add_argument("--no-recursive", action="store_true", help="Không quét thư mục con")
-    p.add_argument("--no-office", action="store_true", help="Bỏ qua Word/Excel/PowerPoint")
-    p.add_argument("--no-drawio", action="store_true", help="Bỏ qua file draw.io")
-    p.add_argument("--images", action="store_true", help="Chuyển cả ảnh (png, jpg...) sang PDF")
-    p.add_argument("--copy-pdf", action="store_true", help="Sao chép cả các file PDF có sẵn")
-    p.add_argument("--force", action="store_true", help="Chuyển lại kể cả khi PDF đã tồn tại")
+        description="Convert all Word, Excel, PowerPoint, draw.io... files in a folder to PDF.")
+    p.add_argument("input", nargs="?", help="Source folder")
+    p.add_argument("-o", "--output", help="Output folder (default: <source>_pdf)")
+    p.add_argument("--gui", action="store_true", help="Open the graphical interface")
+    p.add_argument("--no-recursive", action="store_true", help="Do not scan subfolders")
+    p.add_argument("--no-office", action="store_true", help="Skip Word/Excel/PowerPoint")
+    p.add_argument("--no-drawio", action="store_true", help="Skip draw.io files")
+    p.add_argument("--images", action="store_true", help="Also convert images (png, jpg...) to PDF")
+    p.add_argument("--copy-pdf", action="store_true", help="Also copy existing PDF files")
+    p.add_argument("--force", action="store_true", help="Reconvert even if the PDF already exists")
     p.add_argument("-j", "--workers", type=int, default=max(1, min(4, (os.cpu_count() or 2) // 2)),
-                   help="Số tiến trình song song (mặc định: %(default)s)")
+                   help="Number of parallel workers (default: %(default)s)")
     p.add_argument("--engine", choices=["auto", "libreoffice", "msoffice"], default="auto",
-                   help="Engine cho file Office (msoffice chỉ trên Windows có cài Office)")
-    p.add_argument("--soffice", help="Đường dẫn tới soffice (LibreOffice)")
-    p.add_argument("--drawio", help="Đường dẫn tới draw.io Desktop")
-    p.add_argument("--crop", action="store_true", help="Cắt sát nội dung khi xuất draw.io")
-    p.add_argument("--merge", metavar="FILE.pdf", help="Gộp tất cả PDF thành một file (có bookmark)")
-    p.add_argument("--timeout", type=int, default=300, help="Thời gian tối đa cho mỗi file (giây)")
-    p.add_argument("--check", action="store_true", help="Kiểm tra các chương trình cần thiết rồi thoát")
+                   help="Engine for Office files (msoffice only on Windows with Office installed)")
+    p.add_argument("--soffice", help="Path to soffice (LibreOffice)")
+    p.add_argument("--drawio", help="Path to draw.io Desktop")
+    p.add_argument("--crop", action="store_true", help="Crop to content when exporting draw.io")
+    p.add_argument("--merge", metavar="FILE.pdf", help="Merge all PDFs into one file (with bookmarks)")
+    p.add_argument("--timeout", type=int, default=300, help="Maximum time per file (seconds)")
+    p.add_argument("--check", action="store_true", help="Check the required programs and exit")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
 
@@ -41,19 +41,19 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     if args.check:
-        print(f"LibreOffice : {find_soffice(args.soffice) or 'KHÔNG TÌM THẤY'}")
-        print(f"draw.io     : {find_drawio(args.drawio) or 'KHÔNG TÌM THẤY'}")
-        print(f"MS Office   : {'có' if msoffice_available() else 'không'}")
+        print(f"LibreOffice : {find_soffice(args.soffice) or 'NOT FOUND'}")
+        print(f"draw.io     : {find_drawio(args.drawio) or 'NOT FOUND'}")
+        print(f"MS Office   : {'yes' if msoffice_available() else 'no'}")
         try:
             import pypdf  # noqa: F401
-            print("pypdf       : có")
+            print("pypdf       : yes")
         except ImportError:
-            print("pypdf       : không (cần cho --merge)")
+            print("pypdf       : no (needed for --merge)")
         try:
             import PIL  # noqa: F401
-            print("Pillow      : có")
+            print("Pillow      : yes")
         except ImportError:
-            print("Pillow      : không (cần cho --images)")
+            print("Pillow      : no (needed for --images)")
         return 0
 
     if args.gui or not args.input:
@@ -81,9 +81,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         results = Converter(opt).run()
     except FileNotFoundError as e:
-        print(f"Lỗi: {e}", file=sys.stderr)
+        print(f"Error: {e}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        print("\nĐã dừng.", file=sys.stderr)
+        print("\nStopped.", file=sys.stderr)
         return 130
     return 1 if any(not r.ok and not r.skipped for r in results) else 0
